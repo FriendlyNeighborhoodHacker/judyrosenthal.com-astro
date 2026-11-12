@@ -28,4 +28,6 @@ config.local.ts
 .idea/
 .dev-tools-stash/
 
-gitwebhook.php
+# webhook secret + server paths (installed next to gitwebhook.php on the server by scripts/deploy.sh)
+config.local.php
+public/config.local.php

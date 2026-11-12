@@ -1,0 +1,13 @@
+<?php
+// Copy to ~/deploy/judyrosenthal.com.secrets/config.local.php on the server and
+// fill in. scripts/deploy.sh installs it into the web root on every deploy.
+// Never commit the filled-in copy.
+return [
+    // Same value as the "Secret" field of the GitHub webhook.
+    'webhook_secret' => 'change-me',
+
+    // Script the webhook runs on each push, and where it logs. Absolute paths
+    // under the site user's home (e.g. /home/lillytech/...).
+    'deploy_script'  => '/home/lillytech/deploy/judyrosenthal.com/scripts/deploy.sh',
+    'log_file'       => '/home/lillytech/deploy/judyrosenthal.com.deploy.log',
+];
