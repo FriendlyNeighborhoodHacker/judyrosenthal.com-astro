@@ -49,32 +49,53 @@ Feel free to check [our documentation](https://docs.astro.build) or jump into ou
 
 The site is static; every image is in the repo under `src/assets`, so the
 server needs no environment variables or media bucket. Production is the
-self-managed DreamHost VPS at `208.113.213.189` (shared with hackleyclubz.org
-and lillyrosenthal.org), where Apache serves `/home/lillytech/judyrosenthal.com`
-and a GitHub webhook rebuilds it on every push. The setup mirrors
-`../lillyrosenthal.com` (see its README "Deploying" for the Apache/PHP-FPM
-side, and `../hackleyclubz.org/docs/deploy_instructions.md` for how the box
-itself is built).
+Linode at `45.56.104.146`, in the `lillyrosenthal` account, where Apache serves
+`/home/lillyrosenthal/judyrosenthal.com` and a GitHub webhook rebuilds it on
+every push to `main`. (Until 2026-12-20 it was on the DreamHost cloud server
+at `208.113.213.189`, shared with hackleyclubz.org.)
 
-Layout on the VPS (all under the site user's home; `scripts/deploy.sh` derives
-every path from `$HOME`, override `REPO`, `SECRETS`, `WEBROOT` or `BRANCH` if
-yours differ):
+Layout on the server (all under the site user's home; `scripts/deploy.sh`
+derives every path from `$HOME`, override `SITE`, `CHECKOUT`, `SECRETS`,
+`LIVE`, `OLD` or `BRANCH` if yours differ):
 
 | Path | Purpose |
 | --- | --- |
 | `~/deploy/judyrosenthal.com/` | git checkout; built here, never served |
 | `~/deploy/judyrosenthal.com.secrets/config.local.php` | webhook secret + paths (master copy; the deploy installs it into the web root) |
-| `~/judyrosenthal.com/` | web root; replaced by `dist/` on every deploy, previous build kept in `~/judyrosenthal.com.old/` |
-| `~/deploy/judyrosenthal.com.deploy.log` | webhook + deploy output |
+| `~/deploy/judyrosenthal.com.sh` | the copy of `scripts/deploy.sh` that the webhook runs |
+| `~/deploy/locks/judyrosenthal.com.lock` | lock file: one deploy at a time (the file stays; that is normal) |
+| `~/deploy/deploy.logs/judyrosenthal.com.deploy.log` | webhook + deploy output |
+| `~/judyrosenthal.com/` | web root; replaced by `dist/` on every deploy |
+| `~/old/judyrosenthal.com.old/` | previous build, for a one-step rollback |
 
-One-time setup, as the site user (needs nvm with Node 22 at `~/.nvm`):
+How a deploy runs:
+
+- **The webhook answers at once.** `public/gitwebhook.php` checks the
+  signature, starts the deploy in the background and replies `202`. GitHub's
+  delivery page therefore only says the push was received; the deploy log says
+  how it ended (`Deploy successful` or `Deploy failed`).
+- **The image cache is kept.** Astro stores its processed photos in
+  `node_modules/.astro`, and processing them is nearly all of the build time
+  (about six minutes from nothing). `npm ci` would delete that cache, so the
+  script runs it only when `package-lock.json` or the Node version has changed.
+  An ordinary deploy reprocesses only new or changed photos.
+- **One at a time.** A push that arrives during a build waits for it and then
+  deploys.
+- **The script the webhook runs is a copy.** After changing
+  `scripts/deploy.sh`, refresh it on the server:
+  `cp ~/deploy/judyrosenthal.com/scripts/deploy.sh ~/deploy/judyrosenthal.com.sh`
+
+One-time setup, as the site user (needs Node 22.12 or newer, system-wide or
+from nvm at `~/.nvm`):
 
 ```sh
-mkdir -p ~/deploy/judyrosenthal.com.secrets && chmod 700 ~/deploy/judyrosenthal.com.secrets
+mkdir -p ~/deploy/judyrosenthal.com.secrets ~/deploy/locks ~/deploy/deploy.logs ~/old
+chmod 700 ~/deploy/judyrosenthal.com.secrets
 git clone --depth 1 https://github.com/FriendlyNeighborhoodHacker/judyrosenthal.com-astro.git ~/deploy/judyrosenthal.com
 cp ~/deploy/judyrosenthal.com/public/config.local.php.example ~/deploy/judyrosenthal.com.secrets/config.local.php
 # set webhook_secret (php -r 'echo bin2hex(random_bytes(32)), "\n";'); chmod 600 the file
-bash ~/deploy/judyrosenthal.com/scripts/deploy.sh
+cp ~/deploy/judyrosenthal.com/scripts/deploy.sh ~/deploy/judyrosenthal.com.sh
+bash ~/deploy/judyrosenthal.com.sh
 ```
 
 `--depth 1` matters: the history is about 1.5 GB of photos and the server only

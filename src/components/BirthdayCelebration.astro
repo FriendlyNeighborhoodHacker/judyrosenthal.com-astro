@@ -227,6 +227,9 @@ let letterIndex = 0;
       if (done) return;
       done = true;
       root.classList.add('is-leaving');
+      // Start the slideshow over so nobody misses the photos that rotated
+      // past behind the celebration (Slideshow.astro listens for this).
+      document.dispatchEvent(new CustomEvent('slideshow:restart'));
       timers.forEach((t) => clearTimeout(t));
       window.removeEventListener('resize', resize);
       window.removeEventListener('keydown', dismiss);

@@ -379,6 +379,14 @@ function renderCrumbs(crumbs: { label: string; href?: string }[]) {
       }
     }, { passive: true });
 
+    /* Start over from the first slide with a fresh countdown, as if the page
+       had just loaded. Fired when an overlay that was covering the slideshow
+       (the birthday celebration) is dismissed. */
+    document.addEventListener('slideshow:restart', () => {
+      activateOpacity(0);
+      startTimer();
+    });
+
     /* Init */
     updateMenuColor();
     startTimer();

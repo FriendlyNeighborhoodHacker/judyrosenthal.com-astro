@@ -6,8 +6,12 @@ return [
     // Same value as the "Secret" field of the GitHub webhook.
     'webhook_secret' => 'change-me',
 
-    // Script the webhook runs on each push, and where it logs. Absolute paths
-    // under the site user's home (e.g. /home/lillytech/...).
-    'deploy_script'  => '/home/lillytech/deploy/judyrosenthal.com/scripts/deploy.sh',
-    'log_file'       => '/home/lillytech/deploy/judyrosenthal.com.deploy.log',
+    // Script the webhook runs on each push (the copy of scripts/deploy.sh kept
+    // outside the checkout), and where it logs. Absolute paths under the site
+    // user's home.
+    'deploy_script'  => '/home/lillyrosenthal/deploy/judyrosenthal.com.sh',
+    'log_file'       => '/home/lillyrosenthal/deploy/deploy.logs/judyrosenthal.com.deploy.log',
+
+    // Optional: the branch whose pushes are deployed. Defaults to main.
+    // 'branch'      => 'main',
 ];
