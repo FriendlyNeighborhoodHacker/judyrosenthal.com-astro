@@ -2,10 +2,12 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from '../components/Header.astro';
 import Slideshow from '../components/Slideshow.astro';
+import BirthdayCelebration from '../components/BirthdayCelebration.astro';
 import { slides } from '../data/slides';
 ---
 
 <BaseLayout title="Judy Rosenthal" bodyClass="page-home">
   <Header isHome={true} />
   <Slideshow slides={slides} imageDir="homepage" />
+  <BirthdayCelebration />
 </BaseLayout>

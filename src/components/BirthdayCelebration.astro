@@ -1,0 +1,450 @@
+---
+// Full-screen "Happy Birthday" celebration for Judy's birthday.
+//
+// The site is a static build, so the date check happens in the browser: the
+// overlay is rendered hidden on every homepage load and only revealed when the
+// visitor's local date is December 20th. It replays on every page load that
+// day. Clicking (or pressing any key) dismisses it.
+//
+// To preview on any other day, add ?birthday to the homepage URL.
+const lines = ['HAPPY BIRTHDAY', 'JUDY ROSENTHAL!'];
+let letterIndex = 0;
+---
+
+<div id="birthday-celebration" class="birthday" hidden>
+  <canvas class="birthday-canvas" data-layer="fireworks"></canvas>
+  <canvas class="birthday-canvas" data-layer="props"></canvas>
+  <h1 class="birthday-message" aria-label="Happy Birthday Judy Rosenthal!">
+    {lines.map((line) => (
+      <span class="birthday-line" aria-hidden="true">
+        {line.split(' ').map((word) => (
+          <span class="birthday-word">
+            {word.split('').map((ch) => (
+              <span class="birthday-letter" style={`--i:${letterIndex++}`}>{ch}</span>
+            ))}
+          </span>
+        ))}
+      </span>
+    ))}
+  </h1>
+  <p class="birthday-hint">Click anywhere to continue</p>
+</div>
+
+<style>
+  .birthday {
+    position: fixed;
+    inset: 0;
+    z-index: 5000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    background: radial-gradient(ellipse at 50% 60%, rgba(30, 18, 60, 0.88), rgba(4, 3, 14, 0.95));
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  .birthday[hidden] {
+    display: none;
+  }
+  .birthday.is-active {
+    opacity: 1;
+  }
+  .birthday.is-leaving {
+    opacity: 0;
+  }
+
+  .birthday-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .birthday-message {
+    position: relative;
+    margin: 0;
+    padding: 0 3vw;
+    text-align: center;
+    font-family: 'Josefin Sans', 'Optima', 'Gill Sans', 'Gill Sans MT', 'Helvetica Neue', Arial, sans-serif;
+    font-weight: 600;
+    font-size: clamp(1.9rem, 8.6vw, 9rem);
+    line-height: 1.08;
+    letter-spacing: 0.04em;
+  }
+  .birthday-line {
+    display: block;
+    white-space: nowrap;
+  }
+  .birthday-word {
+    display: inline-block;
+  }
+  .birthday-word + .birthday-word {
+    margin-left: 0.32em;
+  }
+  .birthday-letter {
+    display: inline-block;
+    color: #ffd76a;
+    background: linear-gradient(180deg, #fff6cf 0%, #ffd25e 45%, #ff8f4d 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 0.12em rgba(255, 190, 90, 0.75)) drop-shadow(0 0.05em 0.02em rgba(0, 0, 0, 0.6));
+    opacity: 0;
+    transform: translateY(0.6em) scale(0.2) rotate(-18deg);
+  }
+  .birthday.show-message .birthday-letter {
+    animation:
+      birthday-pop 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) forwards,
+      birthday-bob 2.6s ease-in-out infinite;
+    animation-delay:
+      calc(var(--i) * 55ms),
+      calc(var(--i) * 55ms + 0.7s);
+  }
+
+  .birthday-hint {
+    position: absolute;
+    bottom: 5vh;
+    left: 0;
+    right: 0;
+    margin: 0;
+    text-align: center;
+    font-family: 'Josefin Sans', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.7);
+    opacity: 0;
+    transition: opacity 1.2s ease 2.2s;
+  }
+  .birthday.show-message .birthday-hint {
+    opacity: 1;
+  }
+
+  @keyframes birthday-pop {
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes birthday-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-0.07em); }
+  }
+
+  /* Narrow screens: one word per line so the text can stay big. */
+  @media (max-width: 600px) {
+    .birthday-message {
+      font-size: 13.5vw;
+    }
+    .birthday-word {
+      display: block;
+    }
+    .birthday-word + .birthday-word {
+      margin-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .birthday.show-message .birthday-letter {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+    .birthday-hint {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  const BIRTHDAY_MONTH = 11; // December (0-based)
+  const BIRTHDAY_DAY = 20;
+  const MESSAGE_AT = 4600; // ms of fireworks before the message appears
+
+  type Spark = {
+    x: number; y: number; vx: number; vy: number;
+    life: number; decay: number; hue: number; size: number; twinkle: boolean;
+  };
+  type Rocket = { x: number; y: number; vx: number; vy: number; targetY: number; hue: number };
+  type Prop = {
+    kind: 'emoji' | 'hat' | 'confetti';
+    char?: string; hue: number;
+    x: number; y: number; vx: number; vy: number;
+    rot: number; vr: number; size: number; phase: number;
+  };
+
+  function isBirthday(): boolean {
+    if (new URLSearchParams(location.search).has('birthday')) return true;
+    const now = new Date();
+    return now.getMonth() === BIRTHDAY_MONTH && now.getDate() === BIRTHDAY_DAY;
+  }
+
+  function celebrate(root: HTMLElement) {
+    const fxCanvas = root.querySelector<HTMLCanvasElement>('[data-layer="fireworks"]')!;
+    const propCanvas = root.querySelector<HTMLCanvasElement>('[data-layer="props"]')!;
+    const fx = fxCanvas.getContext('2d')!;
+    const pc = propCanvas.getContext('2d')!;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let w = 0;
+    let h = 0;
+    let raf = 0;
+    let done = false;
+    const timers: number[] = [];
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      for (const c of [fxCanvas, propCanvas]) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+        c.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+    }
+
+    function dismiss() {
+      if (done) return;
+      done = true;
+      root.classList.add('is-leaving');
+      timers.forEach((t) => clearTimeout(t));
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('keydown', dismiss);
+      setTimeout(() => {
+        cancelAnimationFrame(raf);
+        root.remove();
+      }, 650);
+    }
+
+    root.hidden = false;
+    resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('keydown', dismiss);
+    root.addEventListener('click', dismiss);
+    // Force a style flush so the fade-in transition runs.
+    void root.offsetWidth;
+    root.classList.add('is-active');
+
+    if (reducedMotion) {
+      root.classList.add('show-message');
+      return;
+    }
+
+    const rand = (min: number, max: number) => min + Math.random() * (max - min);
+    const sparks: Spark[] = [];
+    const rockets: Rocket[] = [];
+    const props: Prop[] = [];
+    const EMOJI = ['🎂', '🎂', '🎂', '🧁', '🎁', '🎉', '🥳', '🍰'];
+    const scale = () => Math.max(0.6, Math.min(1.25, w / 1100));
+
+    function launch(x = rand(0.12, 0.88) * w, targetY = rand(0.1, 0.5) * h) {
+      const vy = -rand(9, 12) * Math.sqrt(h / 800);
+      rockets.push({ x, y: h + 10, vx: rand(-0.8, 0.8), vy, targetY, hue: rand(0, 360) });
+    }
+
+    function explode(x: number, y: number, hue: number) {
+      if (sparks.length > 1600) return;
+      const count = Math.round(rand(70, 110));
+      const power = rand(4.5, 8) * scale();
+      const style = Math.random();
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + rand(-0.05, 0.05);
+        // Mix of round shells, rings, and two-tone bursts.
+        const speed = style < 0.25 ? power : power * Math.sqrt(Math.random());
+        sparks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: rand(0.008, 0.018),
+          hue: style > 0.7 && i % 2 ? (hue + 150) % 360 : hue + rand(-12, 12),
+          size: rand(1.4, 2.8) * scale(),
+          twinkle: Math.random() < 0.3,
+        });
+      }
+    }
+
+    function spawnProp(fromBottom = false) {
+      const roll = Math.random();
+      const base = scale();
+      if (fromBottom) {
+        props.push({
+          kind: 'emoji', char: '🎈', hue: 0,
+          x: rand(0.05, 0.95) * w, y: h + 60,
+          vx: rand(-0.3, 0.3), vy: -rand(1.4, 2.6),
+          rot: 0, vr: 0, size: rand(40, 64) * base, phase: rand(0, 6.28),
+        });
+        return;
+      }
+      const kind: Prop['kind'] = roll < 0.4 ? 'emoji' : roll < 0.62 ? 'hat' : 'confetti';
+      const size = kind === 'confetti' ? rand(7, 13) : rand(34, 62) * base;
+      props.push({
+        kind,
+        char: EMOJI[Math.floor(Math.random() * EMOJI.length)],
+        hue: rand(0, 360),
+        x: rand(0, 1) * w, y: -70,
+        vx: rand(-0.6, 0.6), vy: kind === 'confetti' ? rand(1.5, 3.2) : rand(1.6, 3.4),
+        rot: rand(-0.5, 0.5), vr: kind === 'confetti' ? rand(-0.2, 0.2) : rand(-0.025, 0.025),
+        size, phase: rand(0, 6.28),
+      });
+    }
+
+    function drawHat(ctx: CanvasRenderingContext2D, size: number, hue: number) {
+      const half = size * 0.42;
+      const top = -size * 0.55;
+      const bottom = size * 0.45;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, top);
+      ctx.lineTo(half, bottom);
+      ctx.quadraticCurveTo(0, bottom + size * 0.12, -half, bottom);
+      ctx.closePath();
+      ctx.fillStyle = `hsl(${hue} 85% 58%)`;
+      ctx.fill();
+      ctx.clip();
+      // Diagonal stripes
+      ctx.strokeStyle = `hsl(${(hue + 160) % 360} 95% 70%)`;
+      ctx.lineWidth = size * 0.09;
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-size, top + i * size * 0.3 + size);
+        ctx.lineTo(size, top + i * size * 0.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+      // Brim ruffle and pom-pom
+      ctx.fillStyle = '#fff3c4';
+      for (let i = 0; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.arc(-half + (i / 4) * half * 2, bottom + size * 0.03, size * 0.085, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(0, top, size * 0.13, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe27a';
+      ctx.fill();
+    }
+
+    const start = performance.now();
+    let last = start;
+    let nextRocket = 0;
+    let nextProp = 300;
+    let nextBalloon = 900;
+    let messageShown = false;
+
+    function frame(now: number) {
+      if (done) return;
+      raf = requestAnimationFrame(frame);
+      const elapsed = now - start;
+      const dt = Math.min((now - last) / 16.67, 3);
+      last = now;
+
+      // --- schedule ---
+      if (elapsed > nextRocket) {
+        launch();
+        // Brisk opening, a lull-free finale, then a gentle ongoing show.
+        nextRocket = elapsed + (messageShown ? rand(700, 1500) : rand(180, 520));
+      }
+      if (elapsed > nextProp) {
+        spawnProp();
+        nextProp = elapsed + (messageShown ? rand(160, 320) : rand(60, 150));
+      }
+      if (elapsed > nextBalloon) {
+        spawnProp(true);
+        nextBalloon = elapsed + (messageShown ? rand(900, 1700) : rand(350, 700));
+      }
+      if (!messageShown && elapsed > MESSAGE_AT) {
+        messageShown = true;
+        // Grand finale volley behind the message.
+        for (let i = 0; i < 7; i++) {
+          timers.push(window.setTimeout(() => launch(((i + 0.5) / 7) * w, rand(0.12, 0.38) * h), i * 90));
+        }
+        root.classList.add('show-message');
+      }
+
+      // --- fireworks layer (fades to leave trails) ---
+      fx.globalCompositeOperation = 'destination-out';
+      fx.fillStyle = `rgba(0, 0, 0, ${Math.min(1, 0.2 * dt)})`;
+      fx.fillRect(0, 0, w, h);
+      fx.globalCompositeOperation = 'lighter';
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.vy += 0.09 * dt;
+        fx.fillStyle = 'rgba(255, 230, 170, 0.95)';
+        fx.beginPath();
+        fx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+        fx.fill();
+        if (r.y <= r.targetY || r.vy >= -1) {
+          explode(r.x, r.y, r.hue);
+          rockets.splice(i, 1);
+        }
+      }
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        const drag = Math.pow(0.975, dt);
+        s.vx *= drag;
+        s.vy = s.vy * drag + 0.06 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= s.decay * dt;
+        if (s.life <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        const alpha = s.twinkle && s.life < 0.5 ? s.life * (Math.random() > 0.5 ? 1.6 : 0.2) : s.life;
+        fx.fillStyle = `hsla(${s.hue}, 100%, ${55 + s.life * 25}%, ${Math.min(1, alpha)})`;
+        fx.beginPath();
+        fx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        fx.fill();
+      }
+
+      // --- props layer (cakes, hats, balloons, confetti) ---
+      pc.clearRect(0, 0, w, h);
+      pc.textAlign = 'center';
+      pc.textBaseline = 'middle';
+      for (let i = props.length - 1; i >= 0; i--) {
+        const p = props[i];
+        p.phase += 0.03 * dt;
+        p.x += (p.vx + Math.sin(p.phase) * 0.7) * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        if (p.y > h + 90 || p.y < -120) {
+          props.splice(i, 1);
+          continue;
+        }
+        pc.save();
+        pc.translate(p.x, p.y);
+        if (p.kind === 'confetti') {
+          pc.rotate(p.rot);
+          pc.scale(1, Math.cos(p.phase * 3));
+          pc.fillStyle = `hsl(${p.hue} 90% 62%)`;
+          pc.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        } else if (p.kind === 'hat') {
+          pc.rotate(p.rot + Math.sin(p.phase) * 0.25);
+          drawHat(pc, p.size, p.hue);
+        } else {
+          pc.rotate(p.char === '🎈' ? Math.sin(p.phase) * 0.12 : p.rot + Math.sin(p.phase) * 0.2);
+          pc.font = `${p.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+          pc.fillText(p.char!, 0, 0);
+        }
+        pc.restore();
+      }
+    }
+
+    // Opening volley
+    for (let i = 0; i < 4; i++) timers.push(window.setTimeout(() => launch(), i * 140));
+    raf = requestAnimationFrame(frame);
+  }
+
+  const root = document.getElementById('birthday-celebration');
+  if (root && isBirthday()) celebrate(root);
+</script>
