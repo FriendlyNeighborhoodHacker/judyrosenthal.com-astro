@@ -7,17 +7,21 @@
 // day. Clicking (or pressing any key) dismisses it.
 //
 // To preview on any other day, add ?birthday to the homepage URL.
-const lines = ['HAPPY BIRTHDAY', 'JUDY ROSENTHAL!'];
+const lines = [
+  { text: 'HAPPY BIRTHDAY' },
+  { text: 'JUDY ROSENTHAL!' },
+  { text: 'DEC 20TH', small: true },
+];
 let letterIndex = 0;
 ---
 
 <div id="birthday-celebration" class="birthday" hidden>
   <canvas class="birthday-canvas" data-layer="fireworks"></canvas>
   <canvas class="birthday-canvas" data-layer="props"></canvas>
-  <h1 class="birthday-message" aria-label="Happy Birthday Judy Rosenthal!">
+  <h1 class="birthday-message" aria-label="Happy Birthday Judy Rosenthal! December 20th">
     {lines.map((line) => (
-      <span class="birthday-line" aria-hidden="true">
-        {line.split(' ').map((word) => (
+      <span class:list={['birthday-line', { 'birthday-line--small': line.small }]} aria-hidden="true">
+        {line.text.split(' ').map((word) => (
           <span class="birthday-word">
             {word.split('').map((ch) => (
               <span class="birthday-letter" style={`--i:${letterIndex++}`}>{ch}</span>
@@ -79,6 +83,11 @@ let letterIndex = 0;
   .birthday-line {
     display: block;
     white-space: nowrap;
+  }
+  .birthday-line--small {
+    margin-top: 0.35em;
+    font-size: 0.55em;
+    letter-spacing: 0.14em;
   }
   .birthday-word {
     display: inline-block;
@@ -146,6 +155,12 @@ let letterIndex = 0;
     }
     .birthday-word + .birthday-word {
       margin-left: 0;
+    }
+    .birthday-line--small .birthday-word {
+      display: inline-block;
+    }
+    .birthday-line--small .birthday-word + .birthday-word {
+      margin-left: 0.32em;
     }
   }
 
