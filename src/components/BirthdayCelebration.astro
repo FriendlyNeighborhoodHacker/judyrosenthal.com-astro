@@ -1,6 +1,7 @@
 ---
-// Full-screen celebrations on the homepage: Judy's birthday and Judy and
-// Haskell's anniversary.
+// Full-screen occasions on the homepage: Judy's birthday, Judy and Haskell's
+// anniversary, and Judy's memorial day (solemn: a candle and slowly fading
+// text instead of fireworks and party pieces).
 //
 // The site is a static build, so the date check happens in the browser: the
 // overlay is rendered hidden on every homepage load, with one message per
@@ -9,7 +10,7 @@
 // key) dismisses it.
 //
 // To preview one on any other day, add its id to the homepage URL:
-// ?birthday or ?anniversary.
+// ?birthday, ?anniversary or ?memorial.
 interface Occasion {
   /** Also the URL parameter that previews it. */
   id: string;
@@ -17,7 +18,11 @@ interface Occasion {
   month: number;
   day: number;
   label: string;
-  lines: { text: string; small?: boolean }[];
+  lines: { text: string; medium?: boolean; small?: boolean }[];
+  /** 'solemn' = no fireworks or party pieces; a candle and slow fades. */
+  tone?: 'solemn';
+  /** Shown under the lines, in italics. Each part fades in after the one before. */
+  phrase?: string[];
   /** Font size of the big lines, as a share of the window width: wide and
       narrow (phone) layouts. Longer words need smaller numbers. */
   size: string;
@@ -53,16 +58,35 @@ const occasions: Occasion[] = [
     size: '7.6vw',
     sizeNarrow: '11.5vw',
   },
+  {
+    id: 'memorial',
+    month: 5,
+    day: 19,
+    tone: 'solemn',
+    label: 'Judy Rosenthal Memorial Day, May 19th',
+    lines: [
+      { text: 'JUDY ROSENTHAL' },
+      { text: 'MEMORIAL DAY', medium: true },
+      { text: 'MAY 19TH', small: true },
+    ],
+    phrase: ['Thank you for teaching us to create and to love unconditionally.'],
+    size: '6.4vw',
+    sizeNarrow: '9.4vw',
+  },
 ];
 
 // Number every letter within its own message, for the staggered pop-in.
 const messages = occasions.map((occasion) => {
   let letterIndex = 0;
   const lines = occasion.lines.map((line) => ({
+    medium: line.medium,
     small: line.small,
     words: line.text.split(' ').map((word) => word.split('').map((ch) => ({ ch, i: letterIndex++ }))),
   }));
-  return { ...occasion, lines };
+  // The phrase starts once the letters have faded in; parts follow 3.2s apart.
+  const phraseStart = 2.4 + letterIndex * 0.045;
+  const phrase = (occasion.phrase || []).map((text, n) => ({ text, delay: phraseStart + n * 3.2 }));
+  return { ...occasion, lines, phrase };
 });
 ---
 
@@ -70,27 +94,40 @@ const messages = occasions.map((occasion) => {
   <canvas class="birthday-canvas" data-layer="fireworks"></canvas>
   <canvas class="birthday-canvas" data-layer="props"></canvas>
   {messages.map((message) => (
-    <h1
-      class="birthday-message"
-      aria-label={message.label}
+    <div
+      class:list={['birthday-occasion', { 'birthday-occasion--solemn': message.tone === 'solemn' }]}
       data-occasion={message.id}
       data-month={message.month}
       data-day={message.day}
+      data-tone={message.tone || 'festive'}
       style={`--msg-size:${message.size}; --msg-size-narrow:${message.sizeNarrow}`}
       hidden
     >
-      {message.lines.map((line) => (
-        <span class:list={['birthday-line', { 'birthday-line--small': line.small }]} aria-hidden="true">
-          {line.words.map((word) => (
-            <span class="birthday-word">
-              {word.map((letter) => (
-                <span class="birthday-letter" style={`--i:${letter.i}`}>{letter.ch}</span>
-              ))}
-            </span>
+      {message.tone === 'solemn' && <div class="birthday-candle" aria-hidden="true" />}
+      <h1 class="birthday-message" aria-label={message.label}>
+        {message.lines.map((line) => (
+          <span
+            class:list={['birthday-line', { 'birthday-line--medium': line.medium, 'birthday-line--small': line.small }]}
+            aria-hidden="true"
+          >
+            {line.words.map((word) => (
+              <span class="birthday-word">
+                {word.map((letter) => (
+                  <span class="birthday-letter" style={`--i:${letter.i}`}>{letter.ch}</span>
+                ))}
+              </span>
+            ))}
+          </span>
+        ))}
+      </h1>
+      {message.phrase.length > 0 && (
+        <p class="birthday-phrase">
+          {message.phrase.map((part) => (
+            <span class="birthday-phrase-part" style={`--d:${part.delay.toFixed(2)}s`}>{part.text}</span>
           ))}
-        </span>
-      ))}
-    </h1>
+        </p>
+      )}
+    </div>
   ))}
   <p class="birthday-hint">Click anywhere to continue</p>
 </div>
@@ -130,6 +167,13 @@ const messages = occasions.map((occasion) => {
     pointer-events: none;
   }
 
+  .birthday-occasion {
+    position: relative;
+    width: 100%;
+  }
+  .birthday-occasion[hidden] {
+    display: none;
+  }
   .birthday-message {
     position: relative;
     margin: 0;
@@ -141,9 +185,6 @@ const messages = occasions.map((occasion) => {
     line-height: 1.08;
     letter-spacing: 0.04em;
   }
-  .birthday-message[hidden] {
-    display: none;
-  }
   .birthday-line {
     display: block;
     white-space: nowrap;
@@ -151,6 +192,11 @@ const messages = occasions.map((occasion) => {
   .birthday-line--small {
     margin-top: 0.35em;
     font-size: 0.55em;
+    letter-spacing: 0.14em;
+  }
+  .birthday-line--medium {
+    margin-top: 0.3em;
+    font-size: 0.6em;
     letter-spacing: 0.14em;
   }
   .birthday-word {
@@ -209,6 +255,115 @@ const messages = occasions.map((occasion) => {
     50% { transform: translateY(-0.07em); }
   }
 
+  /* ---- Solemn occasions (memorial days): no fireworks or party pieces, a
+     candle, and text that fades in slowly. ---- */
+  .birthday--solemn {
+    background: radial-gradient(ellipse at 50% 45%, rgba(24, 20, 30, 0.93), rgba(3, 3, 6, 0.97));
+    transition-duration: 1.6s;
+  }
+  .birthday--solemn .birthday-canvas {
+    display: none;
+  }
+  .birthday--solemn .birthday-letter {
+    color: #f4ecdc;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    filter: drop-shadow(0 0 0.18em rgba(255, 214, 150, 0.35));
+    transform: translateY(0.12em);
+  }
+  .birthday--solemn.show-message .birthday-letter {
+    animation: birthday-fade 2.2s ease forwards;
+    animation-delay: calc(var(--i) * 45ms);
+  }
+  .birthday--solemn .birthday-line--medium,
+  .birthday--solemn .birthday-line--small {
+    letter-spacing: 0.3em;
+    font-weight: 400;
+  }
+  .birthday--solemn .birthday-hint {
+    transition-delay: 9s;
+  }
+
+  .birthday-candle {
+    position: relative;
+    width: 0.9rem;
+    height: 4.2rem;
+    margin: 0 auto 2.4rem;
+    border-radius: 0.2rem;
+    background: linear-gradient(90deg, #cdbf9f, #f7efdc 45%, #d8cbad);
+    opacity: 0;
+    transition: opacity 2.5s ease;
+  }
+  .birthday.show-message .birthday-candle {
+    opacity: 1;
+  }
+  .birthday-candle::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.2rem);
+    width: 0.9rem;
+    height: 2rem;
+    margin-left: -0.45rem;
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: radial-gradient(ellipse at 50% 78%, #fffdf2 0%, #ffe7a3 32%, #ffb14a 62%, rgba(255, 140, 40, 0) 78%);
+    transform-origin: 50% 100%;
+    animation: birthday-flame 3.2s ease-in-out infinite;
+  }
+  .birthday-candle::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: 14rem;
+    height: 14rem;
+    margin: 0 0 -6rem -7rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 196, 110, 0.26), rgba(255, 196, 110, 0) 66%);
+    animation: birthday-glow 3.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .birthday-phrase {
+    position: relative;
+    max-width: 34em;
+    margin: 2.2em auto 0;
+    padding: 0 6vw;
+    text-align: center;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    font-size: clamp(1.15rem, 2.5vw, 2.1rem);
+    line-height: 1.5;
+    color: rgba(255, 250, 240, 0.9);
+  }
+  .birthday-phrase-part {
+    display: inline-block;
+    margin: 0 0.25em;
+    opacity: 0;
+    transform: translateY(0.3em);
+  }
+  .birthday.show-message .birthday-phrase-part {
+    animation: birthday-fade 2.6s ease forwards;
+    animation-delay: var(--d, 3s);
+  }
+
+  @keyframes birthday-fade {
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes birthday-flame {
+    0%, 100% { transform: scale(1, 1) rotate(-1.5deg); }
+    25% { transform: scale(0.94, 1.06) rotate(1.5deg); }
+    50% { transform: scale(1.03, 0.96) rotate(-0.5deg); }
+    75% { transform: scale(0.97, 1.04) rotate(2deg); }
+  }
+  @keyframes birthday-glow {
+    0%, 100% { opacity: 0.85; }
+    50% { opacity: 1; }
+  }
+
   /* Narrow screens: one word per line so the text can stay big. */
   @media (max-width: 600px) {
     .birthday-message {
@@ -226,6 +381,13 @@ const messages = occasions.map((occasion) => {
     .birthday-line--small .birthday-word + .birthday-word {
       margin-left: 0.32em;
     }
+    /* Memorial text is quieter: smaller, and the name stays on one line. */
+    .birthday-occasion--solemn .birthday-word {
+      display: inline-block;
+    }
+    .birthday-occasion--solemn .birthday-word + .birthday-word {
+      margin-left: 0.32em;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -233,6 +395,15 @@ const messages = occasions.map((occasion) => {
       animation: none;
       opacity: 1;
       transform: none;
+    }
+    .birthday.show-message .birthday-phrase-part {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+    .birthday-candle::before,
+    .birthday-candle::after {
+      animation: none;
     }
     .birthday-hint {
       transition: none;
@@ -257,7 +428,7 @@ const messages = occasions.map((occasion) => {
 
   /** The message for today's occasion (or the one named in the URL), if any. */
   function todaysMessage(root: HTMLElement): HTMLElement | null {
-    const messages = Array.from(root.querySelectorAll<HTMLElement>('.birthday-message'));
+    const messages = Array.from(root.querySelectorAll<HTMLElement>('.birthday-occasion'));
     const params = new URLSearchParams(location.search);
     const now = new Date();
     return (
@@ -320,6 +491,11 @@ const messages = occasions.map((occasion) => {
 
     if (reducedMotion) {
       root.classList.add('show-message');
+      return;
+    }
+    if (root.classList.contains('birthday--solemn')) {
+      // No fireworks or party pieces: just let the candle and text fade in.
+      timers.push(window.setTimeout(() => root.classList.add('show-message'), 900));
       return;
     }
 
@@ -537,6 +713,7 @@ const messages = occasions.map((occasion) => {
   const message = root && todaysMessage(root);
   if (root && message) {
     message.hidden = false;
+    root.classList.toggle('birthday--solemn', message.dataset.tone === 'solemn');
     celebrate(root);
   }
 </script>
