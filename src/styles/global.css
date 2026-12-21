@@ -221,6 +221,14 @@ h1.fam-name {
   margin-bottom: 1.25rem;
 }
 
+/* Links inside the text are underlined so they read as links (the site-wide
+   `a` rule removes the underline for menus, titles and breadcrumbs). */
+.content-body p a,
+.content-body li a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 /* ======================================================
    FULL-BLEED SLIDESHOW
    ====================================================== */
