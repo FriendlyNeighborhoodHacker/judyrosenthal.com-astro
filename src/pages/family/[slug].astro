@@ -1,7 +1,9 @@
 ---
 import ContentLayout from '../../layouts/ContentLayout.astro';
 import FamilyPerson from '../../components/FamilyPerson.astro';
+import BirthdayCelebration from '../../components/BirthdayCelebration.astro';
 import { loadFamilyData, displayName } from '../../lib/gedcom';
+import { familyOccasionsFor } from '../../data/celebrations';
 
 export async function getStaticPaths() {
   const { slugMap, seeds } = await loadFamilyData();
@@ -16,8 +18,11 @@ export async function getStaticPaths() {
 const { id } = Astro.props;
 const { model, slugMap, seeds, minors } = await loadFamilyData();
 const title = displayName(model, id, new Date());
+// A birthday overlay, for the people listed in src/data/celebrations.ts.
+const occasions = familyOccasionsFor(slugMap.get(id) ?? '');
 ---
 
 <ContentLayout title={title} showBreadcrumbs={false} personSlug={slugMap.get(id)}>
   <FamilyPerson id={id} model={model} slugMap={slugMap} seeds={seeds} minors={minors} />
+  {occasions.length > 0 && <BirthdayCelebration occasions={occasions} />}
 </ContentLayout>

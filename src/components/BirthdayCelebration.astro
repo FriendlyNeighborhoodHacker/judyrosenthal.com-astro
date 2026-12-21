@@ -1,79 +1,36 @@
 ---
-// Full-screen occasions on the homepage: Judy's birthday, Judy and Haskell's
-// anniversary, and Judy's memorial day (solemn: a candle and slowly fading
-// text instead of fireworks and party pieces).
+// Full-screen occasions: birthdays, an anniversary, and a memorial day (solemn:
+// a candle and slowly fading text instead of fireworks and party pieces). The
+// occasions themselves are listed in src/data/celebrations.ts.
 //
 // The site is a static build, so the date check happens in the browser: the
-// overlay is rendered hidden on every homepage load, with one message per
+// overlay is rendered hidden on every load of the page, with one message per
 // occasion, and only revealed when the visitor's local date matches one of
 // them. It replays on every page load that day. Clicking (or pressing any
 // key) dismisses it.
 //
-// To preview one on any other day, add its id to the homepage URL:
+// To preview one on any other day, add its id to the page's URL:
 // ?birthday, ?anniversary or ?memorial.
-interface Occasion {
-  /** Also the URL parameter that previews it. */
-  id: string;
-  /** 1-12 */
-  month: number;
-  day: number;
-  label: string;
-  lines: { text: string; medium?: boolean; small?: boolean }[];
-  /** 'solemn' = no fireworks or party pieces; a candle and slow fades. */
-  tone?: 'solemn';
-  /** Shown under the lines, in italics. Each part fades in after the one before. */
-  phrase?: string[];
-  /** Font size of the big lines, as a share of the window width: wide and
-      narrow (phone) layouts. Longer words need smaller numbers. */
-  size: string;
-  sizeNarrow: string;
+import { type Occasion, homeOccasions } from '../data/celebrations';
+
+interface Props {
+  /** Defaults to the homepage's occasions. */
+  occasions?: Occasion[];
 }
 
-const occasions: Occasion[] = [
-  {
-    id: 'birthday',
-    month: 12,
-    day: 20,
-    label: 'Happy Birthday Judy Rosenthal! December 20th',
-    lines: [
-      { text: 'HAPPY BIRTHDAY' },
-      { text: 'JUDY ROSENTHAL!' },
-      { text: 'DEC 20TH', small: true },
-    ],
-    size: '8.6vw',
-    sizeNarrow: '13.5vw',
-  },
-  {
-    id: 'anniversary',
-    month: 12,
-    day: 22,
-    label: 'Happy Anniversary Judy and Haskell! December 22nd',
-    lines: [
-      { text: 'HAPPY ANNIVERSARY' },
-      // \u00A0 (a non-breaking space) keeps "JUDY &" together when phones
-      // stack one word per line.
-      { text: 'JUDY\u00A0& HASKELL!' },
-      { text: 'DEC 22ND', small: true },
-    ],
-    size: '7.6vw',
-    sizeNarrow: '11.5vw',
-  },
-  {
-    id: 'memorial',
-    month: 5,
-    day: 19,
-    tone: 'solemn',
-    label: 'Judy Rosenthal Memorial Day, May 19th',
-    lines: [
-      { text: 'JUDY ROSENTHAL' },
-      { text: 'MEMORIAL DAY', medium: true },
-      { text: 'MAY 19TH', small: true },
-    ],
-    phrase: ['Thank you for teaching us to create and to love unconditionally.'],
-    size: '6.4vw',
-    sizeNarrow: '9.4vw',
-  },
-];
+const { occasions = homeOccasions } = Astro.props;
+
+// Font size that lets the longest big line (wide screens) or the longest word
+// (phones, which stack one word per line) fit the window.
+function autoSizes(occasion: Occasion) {
+  const big = occasion.lines.filter((line) => !line.small && !line.medium).map((line) => line.text);
+  const longestLine = Math.max(1, ...big.map((text) => text.length));
+  const longestWord = Math.max(1, ...big.flatMap((text) => text.split(/[ \u00A0]/)).map((word) => word.length));
+  return {
+    size: `${Math.min(8.6, 129 / longestLine).toFixed(2)}vw`,
+    sizeNarrow: `${Math.min(13.5, 120 / longestWord).toFixed(2)}vw`,
+  };
+}
 
 // Number every letter within its own message, for the staggered pop-in.
 const messages = occasions.map((occasion) => {
@@ -86,7 +43,7 @@ const messages = occasions.map((occasion) => {
   // The phrase starts once the letters have faded in; parts follow 3.2s apart.
   const phraseStart = 2.4 + letterIndex * 0.045;
   const phrase = (occasion.phrase || []).map((text, n) => ({ text, delay: phraseStart + n * 3.2 }));
-  return { ...occasion, lines, phrase };
+  return { ...autoSizes(occasion), ...occasion, lines, phrase };
 });
 ---
 
