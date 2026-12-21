@@ -1,36 +1,97 @@
 ---
-// Full-screen "Happy Birthday" celebration for Judy's birthday.
+// Full-screen celebrations on the homepage: Judy's birthday and Judy and
+// Haskell's anniversary.
 //
 // The site is a static build, so the date check happens in the browser: the
-// overlay is rendered hidden on every homepage load and only revealed when the
-// visitor's local date is December 20th. It replays on every page load that
-// day. Clicking (or pressing any key) dismisses it.
+// overlay is rendered hidden on every homepage load, with one message per
+// occasion, and only revealed when the visitor's local date matches one of
+// them. It replays on every page load that day. Clicking (or pressing any
+// key) dismisses it.
 //
-// To preview on any other day, add ?birthday to the homepage URL.
-const lines = [
-  { text: 'HAPPY BIRTHDAY' },
-  { text: 'JUDY ROSENTHAL!' },
-  { text: 'DEC 20TH', small: true },
+// To preview one on any other day, add its id to the homepage URL:
+// ?birthday or ?anniversary.
+interface Occasion {
+  /** Also the URL parameter that previews it. */
+  id: string;
+  /** 1-12 */
+  month: number;
+  day: number;
+  label: string;
+  lines: { text: string; small?: boolean }[];
+  /** Font size of the big lines, as a share of the window width: wide and
+      narrow (phone) layouts. Longer words need smaller numbers. */
+  size: string;
+  sizeNarrow: string;
+}
+
+const occasions: Occasion[] = [
+  {
+    id: 'birthday',
+    month: 12,
+    day: 20,
+    label: 'Happy Birthday Judy Rosenthal! December 20th',
+    lines: [
+      { text: 'HAPPY BIRTHDAY' },
+      { text: 'JUDY ROSENTHAL!' },
+      { text: 'DEC 20TH', small: true },
+    ],
+    size: '8.6vw',
+    sizeNarrow: '13.5vw',
+  },
+  {
+    id: 'anniversary',
+    month: 12,
+    day: 22,
+    label: 'Happy Anniversary Judy and Haskell! December 22nd',
+    lines: [
+      { text: 'HAPPY ANNIVERSARY' },
+      // \u00A0 (a non-breaking space) keeps "JUDY &" together when phones
+      // stack one word per line.
+      { text: 'JUDY\u00A0& HASKELL!' },
+      { text: 'DEC 22ND', small: true },
+    ],
+    size: '7.6vw',
+    sizeNarrow: '11.5vw',
+  },
 ];
-let letterIndex = 0;
+
+// Number every letter within its own message, for the staggered pop-in.
+const messages = occasions.map((occasion) => {
+  let letterIndex = 0;
+  const lines = occasion.lines.map((line) => ({
+    small: line.small,
+    words: line.text.split(' ').map((word) => word.split('').map((ch) => ({ ch, i: letterIndex++ }))),
+  }));
+  return { ...occasion, lines };
+});
 ---
 
 <div id="birthday-celebration" class="birthday" hidden>
   <canvas class="birthday-canvas" data-layer="fireworks"></canvas>
   <canvas class="birthday-canvas" data-layer="props"></canvas>
-  <h1 class="birthday-message" aria-label="Happy Birthday Judy Rosenthal! December 20th">
-    {lines.map((line) => (
-      <span class:list={['birthday-line', { 'birthday-line--small': line.small }]} aria-hidden="true">
-        {line.text.split(' ').map((word) => (
-          <span class="birthday-word">
-            {word.split('').map((ch) => (
-              <span class="birthday-letter" style={`--i:${letterIndex++}`}>{ch}</span>
-            ))}
-          </span>
-        ))}
-      </span>
-    ))}
-  </h1>
+  {messages.map((message) => (
+    <h1
+      class="birthday-message"
+      aria-label={message.label}
+      data-occasion={message.id}
+      data-month={message.month}
+      data-day={message.day}
+      style={`--msg-size:${message.size}; --msg-size-narrow:${message.sizeNarrow}`}
+      hidden
+    >
+      {message.lines.map((line) => (
+        <span class:list={['birthday-line', { 'birthday-line--small': line.small }]} aria-hidden="true">
+          {line.words.map((word) => (
+            <span class="birthday-word">
+              {word.map((letter) => (
+                <span class="birthday-letter" style={`--i:${letter.i}`}>{letter.ch}</span>
+              ))}
+            </span>
+          ))}
+        </span>
+      ))}
+    </h1>
+  ))}
   <p class="birthday-hint">Click anywhere to continue</p>
 </div>
 
@@ -76,9 +137,12 @@ let letterIndex = 0;
     text-align: center;
     font-family: 'Josefin Sans', 'Optima', 'Gill Sans', 'Gill Sans MT', 'Helvetica Neue', Arial, sans-serif;
     font-weight: 600;
-    font-size: clamp(1.9rem, 8.6vw, 9rem);
+    font-size: clamp(1.9rem, var(--msg-size, 8.6vw), 9rem);
     line-height: 1.08;
     letter-spacing: 0.04em;
+  }
+  .birthday-message[hidden] {
+    display: none;
   }
   .birthday-line {
     display: block;
@@ -148,7 +212,7 @@ let letterIndex = 0;
   /* Narrow screens: one word per line so the text can stay big. */
   @media (max-width: 600px) {
     .birthday-message {
-      font-size: 13.5vw;
+      font-size: var(--msg-size-narrow, 13.5vw);
     }
     .birthday-word {
       display: block;
@@ -177,8 +241,6 @@ let letterIndex = 0;
 </style>
 
 <script>
-  const BIRTHDAY_MONTH = 11; // December (0-based)
-  const BIRTHDAY_DAY = 20;
   const MESSAGE_AT = 4600; // ms of fireworks before the message appears
 
   type Spark = {
@@ -193,10 +255,18 @@ let letterIndex = 0;
     rot: number; vr: number; size: number; phase: number;
   };
 
-  function isBirthday(): boolean {
-    if (new URLSearchParams(location.search).has('birthday')) return true;
+  /** The message for today's occasion (or the one named in the URL), if any. */
+  function todaysMessage(root: HTMLElement): HTMLElement | null {
+    const messages = Array.from(root.querySelectorAll<HTMLElement>('.birthday-message'));
+    const params = new URLSearchParams(location.search);
     const now = new Date();
-    return now.getMonth() === BIRTHDAY_MONTH && now.getDate() === BIRTHDAY_DAY;
+    return (
+      messages.find((m) => params.has(m.dataset.occasion || '')) ||
+      messages.find(
+        (m) => Number(m.dataset.month) === now.getMonth() + 1 && Number(m.dataset.day) === now.getDate(),
+      ) ||
+      null
+    );
   }
 
   function celebrate(root: HTMLElement) {
@@ -464,5 +534,9 @@ let letterIndex = 0;
   }
 
   const root = document.getElementById('birthday-celebration');
-  if (root && isBirthday()) celebrate(root);
+  const message = root && todaysMessage(root);
+  if (root && message) {
+    message.hidden = false;
+    celebrate(root);
+  }
 </script>
