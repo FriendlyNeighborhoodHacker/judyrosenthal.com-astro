@@ -1,4 +1,5 @@
 {
   "hero_image_height": "900px",
-  "hero_image_position": "top"
+  "hero_image_position": "top",
+  "show_descendants": true
 }

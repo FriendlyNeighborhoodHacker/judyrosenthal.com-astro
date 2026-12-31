@@ -4,6 +4,7 @@ import path from 'node:path';
 import SectionHero from './SectionHero.astro';
 import PhotoGrid from './PhotoGrid.astro';
 import Lightbox from './Lightbox.astro';
+import DescendantTree from './DescendantTree.astro';
 import {
   type GedcomModel,
   displayName,
@@ -81,6 +82,8 @@ interface PersonMeta {
   hero_image_offset?: string;
   /** External links (obituary, website, articles) shown above the photo album. */
   links?: Array<{ title?: string; url?: string }>;
+  /** Show the full tree of this person's descendants (and their spouses). */
+  show_descendants?: boolean;
 }
 let meta: PersonMeta = {};
 try {
@@ -261,6 +264,14 @@ const links = (Array.isArray(meta.links) ? meta.links : []).filter(
 {/* Row 6: description (only when a desc file exists) */}
 {descHtml && <div class="fam-desc fam-desc-md" set:html={descHtml} />}
 {description && <div class="fam-desc">{description}</div>}
+
+{/* Row: full descendants tree (opt-in via metadata.show_descendants) */}
+{meta.show_descendants && childIds.length > 0 && (
+  <section class="fam-tree">
+    <h2 class="fam-tree-title">Descendants of {name}</h2>
+    <DescendantTree id={id} model={model} slugMap={slugMap} judithId={judithId} minors={minors} />
+  </section>
+)}
 
 {/* Row: external links (obituary, website, articles) */}
 {links.length > 0 && (

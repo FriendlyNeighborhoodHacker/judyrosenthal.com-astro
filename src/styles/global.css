@@ -1230,6 +1230,38 @@ p.fam-life {
   padding-bottom: 0px;
 }
 
+/* Descendants tree: nested lists joined by connector lines. */
+.fam-tree { margin: 1.5rem 0; font-size: 0.95rem; }
+.fam-tree-title { font-size: 1.3rem; margin: 0 0 0.75rem; }
+.fam-tree-note,
+.fam-tree-spouses { font-size: 0.85rem; color: #777; }
+.content-body p.fam-tree-with { margin: 0.5rem 0 0; }
+ul.fam-tree-children { list-style: none; margin: 0 0 0 0.5rem; padding: 0; }
+.fam-tree-children > li {
+  position: relative;
+  margin: 0;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  line-height: 1.5;
+}
+.fam-tree-children > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #ccc;
+}
+.fam-tree-children > li:last-child::before { bottom: auto; height: 1rem; }
+.fam-tree-children > li::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1rem;
+  width: 0.9rem;
+  border-top: 1px solid #ccc;
+}
+.content-body .fam-tree-children a.fam-link { text-decoration: none; }
+
 /* External links (obituary, website, articles) above a family photo album. */
 .fam-links {
   list-style: none;

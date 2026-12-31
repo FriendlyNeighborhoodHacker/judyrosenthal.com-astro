@@ -1,0 +1,81 @@
+---
+/**
+ * One person in a descendants tree: their name, their spouse(s), and — nested
+ * beneath — every child, recursively. Children of someone with more than one
+ * marriage are grouped by the other parent. Minors are only counted, as
+ * elsewhere in the family section.
+ */
+import { type GedcomModel, displayName, spousesOf } from '../lib/gedcom';
+
+interface Props {
+  id: string;
+  model: GedcomModel;
+  slugMap: Map<string, string>;
+  judithId: string;
+  minors: Set<string>;
+  /** People above this one in the tree; guards against cycles in the data. */
+  ancestors?: string[];
+}
+
+const { id, model, slugMap, judithId, minors, ancestors = [] } = Astro.props;
+const now = new Date();
+const path = [...ancestors, id];
+
+const personFor = (personId: string) => {
+  const slug = slugMap.get(personId);
+  return {
+    name: displayName(model, personId, now),
+    href: !slug ? null : personId === judithId ? '/family/' : `/family/${slug}/`,
+  };
+};
+
+const person = personFor(id);
+const spouses = spousesOf(model, id).filter((s) => !minors.has(s)).map(personFor);
+
+const seen = new Set<string>(path);
+const groups = (model.individuals.get(id)?.fams ?? []).flatMap((famId) => {
+  const fam = model.families.get(famId);
+  if (!fam) return [];
+  const children = fam.chil.filter((c) => !seen.has(c));
+  children.forEach((c) => seen.add(c));
+  if (!children.length) return [];
+  const other = fam.husb === id ? fam.wife : fam.husb;
+  const adults = children.filter((c) => !minors.has(c));
+  return [{
+    parent: other && !minors.has(other) ? displayName(model, other, now) : null,
+    adults,
+    minorCount: children.length - adults.length,
+  }];
+});
+const labelGroups = spouses.length > 1;
+---
+
+<div class="fam-tree-node">
+  {person.href ? <a class="fam-link" href={person.href}>{person.name}</a> : <span>{person.name}</span>}
+  {spouses.length > 0 && (
+    <span class="fam-tree-spouses">
+      {' '}<span class="fam-tree-note">{spouses.length > 1 ? 'spouses:' : 'spouse:'}</span>{' '}
+      {spouses.map((s, i) => (
+        <>
+          {i > 0 && ', '}
+          {s.href ? <a class="fam-link" href={s.href}>{s.name}</a> : <span>{s.name}</span>}
+        </>
+      ))}
+    </span>
+  )}
+</div>
+{groups.map((g) => (
+  <>
+    {labelGroups && g.parent && <p class="fam-tree-note fam-tree-with">Children with {g.parent}:</p>}
+    <ul class="fam-tree-children">
+      {g.adults.map((c) => (
+        <li>
+          <Astro.self id={c} model={model} slugMap={slugMap} judithId={judithId} minors={minors} ancestors={path} />
+        </li>
+      ))}
+      {g.minorCount > 0 && (
+        <li><span class="fam-tree-note">{g.minorCount} {g.minorCount === 1 ? 'child' : 'children'}</span></li>
+      )}
+    </ul>
+  </>
+))}
